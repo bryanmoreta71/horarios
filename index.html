@@ -18,6 +18,8 @@
   button { font: inherit; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
   button:hover { background: #fafafa; }
   button.primary { background: #2b2b2b; color: #fff; border-color: #2b2b2b; }
+  button.wa { background: #25d366; color: #fff; border-color: #25d366; font-weight: 600; }
+  button.wa:hover { background: #1ebe5b; }
   .week { font-weight: 600; min-width: 220px; text-align: center; }
   main { max-width: 1100px; margin: 0 auto; padding: 0 12px 40px; }
   .wrap { overflow-x: auto; background: var(--card); border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
@@ -42,7 +44,6 @@
   .legend span { padding: 6px 12px; border-radius: 20px; font-size: .85rem; }
   .banner { background: #e8f5e9; color: #2e7d32; padding: 10px; border-radius: 10px; text-align: center; margin-bottom: 12px; }
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #2b2b2b; color: #fff; padding: 10px 18px; border-radius: 10px; display: none; }
-  @media print { .bar, .legend button, .toast { display: none !important; } body { background: #fff; } }
 </style>
 </head>
 <body>
@@ -63,7 +64,7 @@
     <button class="primary" id="edit">✏️ Editar (Sindy)</button>
     <button id="copyPrev" class="ed" hidden>📋 Copiar semana anterior</button>
     <button id="clear" class="ed" hidden>🧹 Limpiar semana</button>
-    <button onclick="print()">🖨️ Imprimir</button>
+    <button class="wa" id="whatsapp">📲 Enviar por WhatsApp</button>
   </div>
 </main>
 <div class="toast" id="toast"></div>
@@ -196,6 +197,21 @@ $("copyPrev").onclick = async () => {
   if (isBlank(prev)) return toast("La semana anterior está vacía");
   if (!isBlank(week) && !confirm("Esto reemplaza la semana actual. ¿Continuar?")) return;
   await save(prev); toast("Semana anterior copiada");
+};
+// Phone: wa.me opens the WhatsApp (or WhatsApp Business) app. Computer: straight to WhatsApp Web, which also serves Business accounts.
+function whatsappText() {
+  let t = `🗓️ *Horario: semana del ${fmt(start)} al ${fmt(addDays(start, 6))}*\n`;
+  PEOPLE.forEach((p, r) => {
+    const days = week.slice(r * 7, r * 7 + 7);
+    const worked = days.map((v, c) => v ? `   ${DAYS[c]}: ${label(v)}` : "").filter(Boolean);
+    t += `\n*${p}* (${days.reduce((n, v) => n + hoursOf(v), 0)} h)\n` + (worked.length ? worked.join("\n") : "   Libre toda la semana") + "\n";
+  });
+  return t + `\n👉 Ver horario: ${location.origin + location.pathname}`;
+}
+$("whatsapp").onclick = () => {
+  const text = encodeURIComponent(whatsappText());
+  const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  window.open(phone ? `https://wa.me/?text=${text}` : `https://web.whatsapp.com/send?text=${text}`, "_blank");
 };
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; setTimeout(() => t.style.display = "none", 3000); }
 
