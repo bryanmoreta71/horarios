@@ -21,7 +21,6 @@ async function redis(cmd) {
 
 module.exports = async (req, res) => {
   if (!(URL_ && TOKEN) && !REDIS_URL) return res.status(500).json({ error: "Redis no está conectado al proyecto (conéctalo y haz Redeploy)" });
-  if (!process.env.EDIT_PIN) return res.status(500).json({ error: "Falta la variable EDIT_PIN en Vercel (agrégala y haz Redeploy)" });
   try {
     if (req.method === "GET") {
       const week = req.query.week;
@@ -30,9 +29,7 @@ module.exports = async (req, res) => {
       return res.json({ data: (await redis(["GET", "horario:" + week])) || "0".repeat(28) });
     }
     if (req.method === "POST") {
-      const { week, data, pin } = req.body || {};
-      if (pin !== process.env.EDIT_PIN) return res.status(401).json({ error: "PIN incorrecto" });
-      if (data === undefined) return res.json({ ok: true }); // PIN check only
+      const { week, data } = req.body || {};
       if (!WEEK.test(week || "") || !DATA.test(data || "")) return res.status(400).json({ error: "Datos inválidos" });
       await redis(["SET", "horario:" + week, data]);
       return res.json({ ok: true });
