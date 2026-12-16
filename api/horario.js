@@ -1,17 +1,27 @@
-// Saves/loads one week of shifts in Upstash Redis (Vercel Marketplace) via its REST API.
-const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+// Saves/loads one week of shifts in Redis: Upstash REST API, or any Redis via REDIS_URL.
+// Vercel may add a custom prefix to the variable names (e.g. STORAGE_KV_REST_API_URL), so match by suffix.
+const env = k => process.env[k] || Object.entries(process.env).find(([n]) => n.endsWith("_" + k))?.[1];
+const URL_ = env("KV_REST_API_URL") || env("UPSTASH_REDIS_REST_URL");
+const TOKEN = env("KV_REST_API_TOKEN") || env("UPSTASH_REDIS_REST_TOKEN");
+const REDIS_URL = env("REDIS_URL");
+let client; // reused across requests while the function stays warm
 const WEEK = /^\d{4}-\d{2}-\d{2}$/;
 const DATA = /^[0-4]{28}$/; // 4 people x 7 days, shift index 0-4
 
 async function redis(cmd) {
+  if (!URL_ || !TOKEN) {
+    if (!client) client = require("redis").createClient({ url: REDIS_URL }).on("error", () => {});
+    if (!client.isOpen) await client.connect();
+    return client.sendCommand(cmd);
+  }
   const r = await fetch(URL_, { method: "POST", headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify(cmd) });
   if (!r.ok) throw new Error(`Redis ${r.status}`);
   return (await r.json()).result;
 }
 
 module.exports = async (req, res) => {
-  if (!URL_ || !TOKEN || !process.env.EDIT_PIN) return res.status(500).json({ error: "Falta configurar Redis o EDIT_PIN" });
+  if (!(URL_ && TOKEN) && !REDIS_URL) return res.status(500).json({ error: "Redis no está conectado al proyecto (conéctalo y haz Redeploy)" });
+  if (!process.env.EDIT_PIN) return res.status(500).json({ error: "Falta la variable EDIT_PIN en Vercel (agrégala y haz Redeploy)" });
   try {
     if (req.method === "GET") {
       const week = req.query.week;
