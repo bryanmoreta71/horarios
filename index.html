@@ -198,22 +198,64 @@ $("copyPrev").onclick = async () => {
   if (!isBlank(week) && !confirm("Esto reemplaza la semana actual. ¿Continuar?")) return;
   await save(prev); toast("Semana anterior copiada");
 };
-// Phone: wa.me opens the WhatsApp (or WhatsApp Business) app. Computer: straight to WhatsApp Web, which also serves Business accounts.
-function whatsappText() {
-  let t = `🗓️ *Horario: semana del ${fmt(start)} al ${fmt(addDays(start, 6))}*\n`;
+// The schedule drawn as a PNG, so WhatsApp shows it as a picture (like pasting a table from Excel).
+const COLORS = { s0: "#eeeeee", s1: "#ffe08a", s2: "#ffc04d", s3: "#a8d8ff", s4: "#b9a8ff", s5: "#b8ecc4" };
+function scheduleImage() {
+  const S = 2, NAME = 110, COL = 124, TOT = 80, PAD = 24, TITLE = 64, HEAD = 48, ROW = 52;
+  const W = PAD * 2 + NAME + COL * 7 + TOT, H = PAD * 2 + TITLE + HEAD + ROW * (PEOPLE.length + 1);
+  const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S;
+  const g = cv.getContext("2d"); g.scale(S, S);
+  const font = (w, px) => g.font = `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  const text = (t, x, y, color = "#2b2b2b", align = "center") => { g.fillStyle = color; g.textAlign = align; g.textBaseline = "middle"; g.fillText(t, x, y); };
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  font(700, 22); text(`🗓️ Horario: semana del ${fmt(start)} al ${fmt(addDays(start, 6))}`, W / 2, PAD + 24);
+  const colX = c => PAD + NAME + COL * c, y0 = PAD + TITLE;
+  font(600, 13); text("Nombre", PAD + 6, y0 + 16, "#777", "left");
+  DAYS.forEach((d, c) => { font(700, 14); text(d, colX(c) + COL / 2, y0 + 16, "#555"); font(400, 11); text(fmt(addDays(start, c)), colX(c) + COL / 2, y0 + 33, "#999"); });
+  font(600, 13); text("Total", colX(7) + TOT / 2, y0 + 16, "#777");
+  const line = y => { g.fillStyle = "#e6e2d8"; g.fillRect(PAD, y, W - PAD * 2, 1); };
+  const dayTotals = Array(7).fill(0);
   PEOPLE.forEach((p, r) => {
-    const days = week.slice(r * 7, r * 7 + 7);
-    const worked = days.map((v, c) => v ? `   ${DAYS[c]}: ${label(v)}` : "").filter(Boolean);
-    t += `\n*${p}* (${days.reduce((n, v) => n + hoursOf(v), 0)} h)\n` + (worked.length ? worked.join("\n") : "   Libre toda la semana") + "\n";
+    const y = y0 + HEAD + ROW * r; line(y);
+    font(700, 15); text(p, PAD + 6, y + ROW / 2, "#2b2b2b", "left");
+    let total = 0;
+    for (let c = 0; c < 7; c++) {
+      const v = week[r * 7 + c]; total += hoursOf(v); dayTotals[c] += hoursOf(v);
+      g.fillStyle = COLORS[cls(v)]; g.beginPath(); g.roundRect(colX(c) + 5, y + 9, COL - 10, ROW - 18, 8); g.fill();
+      font(v ? 600 : 400, 13); text(label(v), colX(c) + COL / 2, y + ROW / 2, v ? "#2b2b2b" : "#888");
+    }
+    font(700, 16); text(`${total} h`, colX(7) + TOT / 2, y + ROW / 2);
   });
-  return t + `\n👉 Ver horario: ${location.origin + location.pathname}`;
+  const yf = y0 + HEAD + ROW * PEOPLE.length; line(yf);
+  font(700, 14); text("Total día", PAD + 6, yf + ROW / 2, "#2b2b2b", "left");
+  dayTotals.forEach((t, c) => text(`${t} h`, colX(c) + COL / 2, yf + ROW / 2));
+  font(700, 16); text(`${dayTotals.reduce((a, b) => a + b, 0)} h`, colX(7) + TOT / 2, yf + ROW / 2);
+  // Built synchronously so the phone's share sheet still counts as a direct response to the tap.
+  const bin = atob(cv.toDataURL("image/png").split(",")[1]);
+  return new Blob([Uint8Array.from(bin, ch => ch.charCodeAt(0))], { type: "image/png" });
 }
-$("whatsapp").onclick = () => {
-  const text = encodeURIComponent(whatsappText());
+
+// Phone: the share sheet sends the picture to WhatsApp / WhatsApp Business.
+// Computer: copy the picture; she pastes it with Ctrl+V in the WhatsApp tab she already has open.
+$("whatsapp").onclick = async () => {
+  const png = scheduleImage();
+  const file = new File([png], `horario-${iso(start)}.png`, { type: "image/png" });
   const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  window.open(phone ? `https://wa.me/?text=${text}` : `https://web.whatsapp.com/send?text=${text}`, "_blank");
+  if (phone && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], text: `🗓️ Horario de la semana: ${location.origin + location.pathname}` }); }
+    catch (e) { if (e.name !== "AbortError") toast("⚠️ No se pudo compartir"); }
+    return;
+  }
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    toast("✅ Imagen copiada. Ve a tu chat de WhatsApp y pega con Ctrl+V");
+  } catch {
+    // shortcut: browsers without image clipboard get a download instead
+    const a = document.createElement("a"); a.href = URL.createObjectURL(png); a.download = file.name; a.click();
+    toast("📥 Imagen descargada. Adjúntala en WhatsApp");
+  }
 };
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; setTimeout(() => t.style.display = "none", 3000); }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; setTimeout(() => t.style.display = "none", 4500); }
 
 $("legend").innerHTML = SHIFTS.map((s, k) => `<span class="s${k}">${s[0]}${s[1] ? ` · ${s[1]} h` : ""}${k === 4 ? " (jue–sáb)" : ""}</span>`).join("") + `<span class="s5">Domingo: horario libre</span>`;
 show();
