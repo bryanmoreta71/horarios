@@ -55,7 +55,7 @@
   <div class="legend" id="legend"></div>
   <div class="wrap"><table id="grid"></table></div>
   <div class="bar" id="actions">
-    <button class="primary" id="edit">✏️ Editar (encargada)</button>
+    <button class="primary" id="edit">✏️ Editar (Sindy)</button>
     <button id="copyPrev" class="ed" hidden>📋 Copiar semana anterior</button>
     <button id="clear" class="ed" hidden>🧹 Limpiar semana</button>
     <button onclick="print()">🖨️ Imprimir</button>
@@ -133,7 +133,7 @@ function render() {
 function setEdit(p) {
   pin = p;
   $("banner").hidden = !pin;
-  $("edit").textContent = pin ? "✅ Listo" : "✏️ Editar (encargada)";
+  $("edit").textContent = pin ? "✅ Listo" : "✏️ Editar (Sindy)";
   document.querySelectorAll(".ed").forEach(b => b.hidden = !pin);
   render();
 }
@@ -146,7 +146,7 @@ $("prev").onclick = () => { start = addDays(start, -7); show(); };
 $("next").onclick = () => { start = addDays(start, 7); show(); };
 $("edit").onclick = async () => {
   if (pin) return setEdit(null);
-  const p = prompt("PIN de la encargada:");
+  const p = prompt("PIN de Sindy:");
   if (!p) return;
   try { await api({ pin: p }); setEdit(p); } catch (e) { toast("⚠️ " + e.message); }
 };
