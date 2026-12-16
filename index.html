@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horarios del equipo</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #fff; --ink: #2b2b2b; --muted: #777; --line: #e6e2d8;
+    --libre: #eeeeee; --m4: #ffe08a; --m5: #ffc04d; --t10: #a8d8ff; --t11: #b9a8ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 20px 16px 8px; text-align: center; }
+  h1 { margin: 0; font-size: 1.6rem; }
+  .sub { color: var(--muted); margin-top: 4px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin: 12px 0; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+  button:hover { background: #fafafa; }
+  button.primary { background: #2b2b2b; color: #fff; border-color: #2b2b2b; }
+  .week { font-weight: 600; min-width: 220px; text-align: center; }
+  main { max-width: 1100px; margin: 0 auto; padding: 0 12px 40px; }
+  .wrap { overflow-x: auto; background: var(--card); border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+  table { border-collapse: collapse; width: 100%; min-width: 760px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px 6px; text-align: center; }
+  th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+  th small { display: block; font-weight: 400; }
+  td.name, th.name { position: sticky; left: 0; background: var(--card); text-align: left; font-weight: 700; padding-left: 14px; z-index: 1; }
+  td.total { font-weight: 700; font-size: 1.1rem; }
+  select, .chip { width: 100%; min-width: 92px; font: inherit; font-size: .85rem; border: 0; border-radius: 8px; padding: 8px 4px; text-align: center; cursor: pointer; }
+  .chip { display: block; cursor: default; }
+  .s0 { background: var(--libre); color: #888; }
+  .s1 { background: var(--m4); } .s2 { background: var(--m5); }
+  .s3 { background: var(--t10); } .s4 { background: var(--t11); }
+  tfoot td { font-weight: 700; border-bottom: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 14px 0; }
+  .legend span { padding: 6px 12px; border-radius: 20px; font-size: .85rem; }
+  .banner { background: #e8f5e9; color: #2e7d32; padding: 10px; border-radius: 10px; text-align: center; margin-bottom: 12px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #2b2b2b; color: #fff; padding: 10px 18px; border-radius: 10px; display: none; }
+  @media print { .bar, .legend button, .toast { display: none !important; } body { background: #fff; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🗓️ Horarios del equipo</h1>
+  <div class="sub" id="sub">Elige el turno de cada persona. Se guarda solo.</div>
+</header>
+<main>
+  <div id="banner" class="banner" hidden>👀 Estás viendo el horario compartido (solo lectura).</div>
+  <div class="bar">
+    <button id="prev" aria-label="Semana anterior">◀</button>
+    <div class="week" id="weekLabel"></div>
+    <button id="next" aria-label="Semana siguiente">▶</button>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="wrap"><table id="grid"></table></div>
+  <div class="bar" id="actions">
+    <button class="primary" id="share">🔗 Copiar enlace para el equipo</button>
+    <button id="copyPrev">📋 Copiar semana anterior</button>
+    <button id="clear">🧹 Limpiar semana</button>
+    <button onclick="print()">🖨️ Imprimir</button>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const PEOPLE = ["Sindy", "Abel", "Bryan", "Luis"];
+const SHIFTS = [ // [label, hours]
+  ["Libre", 0],
+  ["10am – 4pm", 6],
+  ["10am – 5pm", 7],
+  ["4pm – 10pm", 6],
+  ["4pm – 11pm", 7],
+];
+const DAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+const $ = id => document.getElementById(id);
+
+// A week is stored as 28 digits (4 people x 7 days), each the index into SHIFTS.
+const blank = () => "0".repeat(PEOPLE.length * 7);
+const iso = d => d.toISOString().slice(0, 10);
+function monday(d) { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); x.setUTCDate(x.getUTCDate() - (x.getUTCDay() + 6) % 7); return x; }
+const addDays = (d, n) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + n); return x; };
+const valid = s => typeof s === "string" && new RegExp(`^[0-${SHIFTS.length - 1}]{${PEOPLE.length * 7}}$`).test(s);
+
+// Shared link: #2026-12-14:0123... -> read-only view
+const shared = location.hash.match(/^#(\d{4}-\d{2}-\d{2}):(\d+)$/);
+const readOnly = !!(shared && valid(shared[2]));
+let start = readOnly ? new Date(shared[1] + "T00:00:00Z") : monday(new Date());
+
+const load = d => readOnly ? (iso(d) === shared[1] ? shared[2] : blank())
+                           : (valid(localStorage.getItem("w" + iso(d))) ? localStorage.getItem("w" + iso(d)) : blank());
+const save = (d, s) => localStorage.setItem("w" + iso(d), s);
+
+function fmt(d) { return d.toLocaleDateString("es", { day: "numeric", month: "short", timeZone: "UTC" }); }
+
+function render() {
+  const week = load(start);
+  $("weekLabel").textContent = `Semana del ${fmt(start)} al ${fmt(addDays(start, 6))}`;
+  let h = `<thead><tr><th class="name">Nombre</th>`;
+  DAYS.forEach((d, i) => h += `<th>${d}<small>${fmt(addDays(start, i))}</small></th>`);
+  h += `<th>Total</th></tr></thead><tbody>`;
+  const dayTotals = Array(7).fill(0);
+  let grand = 0;
+  PEOPLE.forEach((p, r) => {
+    let total = 0;
+    h += `<tr><td class="name">${p}</td>`;
+    for (let c = 0; c < 7; c++) {
+      const v = +week[r * 7 + c];
+      total += SHIFTS[v][1]; dayTotals[c] += SHIFTS[v][1];
+      h += `<td>` + (readOnly
+        ? `<span class="chip s${v}">${SHIFTS[v][0]}</span>`
+        : `<select class="s${v}" data-i="${r * 7 + c}" aria-label="${p} ${DAYS[c]}">${SHIFTS.map((s, k) => `<option value="${k}"${k === v ? " selected" : ""}>${s[0]}</option>`).join("")}</select>`) + `</td>`;
+    }
+    grand += total;
+    h += `<td class="total">${total} h</td></tr>`;
+  });
+  h += `</tbody><tfoot><tr><td class="name">Total día</td>${dayTotals.map(t => `<td>${t} h</td>`).join("")}<td class="total">${grand} h</td></tr></tfoot>`;
+  $("grid").innerHTML = h;
+}
+
+$("grid").addEventListener("change", e => {
+  const i = +e.target.dataset.i, w = load(start);
+  save(start, w.slice(0, i) + e.target.value + w.slice(i + 1));
+  render();
+});
+$("prev").onclick = () => { start = addDays(start, -7); render(); };
+$("next").onclick = () => { start = addDays(start, 7); render(); };
+$("clear").onclick = () => { if (confirm("¿Borrar todos los turnos de esta semana?")) { save(start, blank()); render(); } };
+$("copyPrev").onclick = () => {
+  const prev = load(addDays(start, -7));
+  if (prev === blank()) return toast("La semana anterior está vacía");
+  if (load(start) !== blank() && !confirm("Esto reemplaza la semana actual. ¿Continuar?")) return;
+  save(start, prev); render(); toast("Semana anterior copiada");
+};
+$("share").onclick = async () => {
+  const url = `${location.href.split("#")[0]}#${iso(start)}:${load(start)}`;
+  try { await navigator.clipboard.writeText(url); toast("¡Enlace copiado! Envíalo por WhatsApp"); }
+  catch { prompt("Copia este enlace:", url); }
+};
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; setTimeout(() => t.style.display = "none", 2500); }
+
+$("legend").innerHTML = SHIFTS.map((s, k) => `<span class="s${k}">${s[0]}${s[1] ? ` · ${s[1]} h` : ""}</span>`).join("");
+if (readOnly) {
+  $("banner").hidden = false; $("actions").hidden = true;
+  $("prev").hidden = $("next").hidden = true;
+  $("sub").textContent = "Horario publicado por la encargada.";
+}
+render();
+</script>
+</body>
+</html>
