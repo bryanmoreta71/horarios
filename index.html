@@ -26,7 +26,7 @@
   th { font-size: .85rem; color: var(--muted); font-weight: 600; }
   th small { display: block; font-weight: 400; }
   td.name, th.name { position: sticky; left: 0; background: var(--card); text-align: left; font-weight: 700; padding-left: 14px; z-index: 1; }
-  td.total { font-weight: 700; font-size: 1.1rem; }
+  td.total { font-weight: 700; font-size: 1.1rem; white-space: nowrap; }
   select, .chip { width: 100%; min-width: 92px; font: inherit; font-size: .85rem; border: 0; border-radius: 8px; padding: 8px 4px; text-align: center; cursor: pointer; }
   .chip { display: block; cursor: default; }
   .s0 { background: var(--libre); color: #888; }
@@ -34,7 +34,9 @@
   .s3 { background: var(--t10); } .s4 { background: var(--t11); }
   .s5 { background: #b8ecc4; }
   .sun { display: flex; flex-direction: column; gap: 4px; border-radius: 8px; padding: 4px; }
-  .sun input { font: inherit; font-size: .8rem; border: 1px solid rgba(0,0,0,.15); border-radius: 6px; padding: 3px; width: 100%; background: #fff; }
+  .sun div { display: flex; gap: 4px; }
+  .sun input { font: inherit; font-size: .9rem; border: 1px solid rgba(0,0,0,.15); border-radius: 6px; padding: 4px; width: 100%; min-width: 0; text-align: center; background: #fff; }
+  .sun button { font-size: .8rem; padding: 4px 8px; border-radius: 6px; }
   tfoot td { font-weight: 700; border-bottom: 0; }
   .legend { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 14px 0; }
   .legend span { padding: 6px 12px; border-radius: 20px; font-size: .85rem; }
@@ -132,7 +134,7 @@ function render() {
       const i = r * 7 + c, v = week[i];
       total += hoursOf(v); dayTotals[c] += hoursOf(v);
       h += `<td>` + (!pin ? `<span class="chip ${cls(v)}">${label(v)}</span>`
-        : c === SUN ? `<div class="sun ${cls(v)}"><input type="time" step="1800" data-i="${i}" value="${v.slice(0, 5)}" aria-label="${p} domingo entrada"><input type="time" step="1800" data-i="${i}" value="${v.slice(6)}" aria-label="${p} domingo salida"></div>`
+        : c === SUN ? `<div class="sun ${cls(v)}" data-i="${i}">${hourRow(v.slice(0, 5), false, p + " domingo entrada")}${hourRow(v.slice(6), true, p + " domingo salida")}</div>`
         : `<select class="${cls(v)}" data-i="${i}" aria-label="${p} ${DAYS[c]}">${SHIFTS.map((s, k) => k === 4 && !LATE_DAYS.includes(c) && k !== v ? "" : `<option value="${k}"${k === v ? " selected" : ""}>${s[0]}</option>`).join("")}</select>`) + `</td>`;
     }
     grand += total;
@@ -151,16 +153,33 @@ function setEdit(p) {
   render();
 }
 
+// Sunday: whole hours only, typed 1-12 plus an AM/PM button. Stored as "HH:00-HH:00".
+function hourRow(t, defPm, aria) {
+  const h = t ? +t.slice(0, 2) : null, pm = h === null ? defPm : h >= 12;
+  return `<div><input inputmode="numeric" maxlength="2" placeholder="--" value="${h === null ? "" : h % 12 || 12}" aria-label="${aria}"><button type="button" aria-label="${aria} AM o PM">${pm ? "PM" : "AM"}</button></div>`;
+}
+function saveSunday(cell) {
+  const [from, to] = [...cell.children].map(row => {
+    const h = row.querySelector("input").value.trim();
+    if (!h) return "";
+    if (!/^(1[0-2]|[1-9])$/.test(h)) return null;
+    return String(+h % 12 + (row.querySelector("button").textContent === "PM" ? 12 : 0)).padStart(2, "0") + ":00";
+  });
+  if (from === null || to === null) { toast("⚠️ Escribe una hora del 1 al 12"); return render(); }
+  if (!from !== !to) return; // wait until both hours are filled (or both cleared)
+  if (from && from >= to) { toast("⚠️ La hora de salida debe ser después de la entrada"); return render(); }
+  const i = +cell.dataset.i;
+  save(week.map((x, k) => k === i ? (from ? `${from}-${to}` : "") : x));
+}
+$("grid").addEventListener("click", e => {
+  if (e.target.tagName !== "BUTTON") return;
+  e.target.textContent = e.target.textContent === "PM" ? "AM" : "PM";
+  saveSunday(e.target.closest(".sun"));
+});
 $("grid").addEventListener("change", e => {
+  if (e.target.closest(".sun")) return saveSunday(e.target.closest(".sun"));
   const i = +e.target.dataset.i;
-  let v = +e.target.value;
-  if (i % 7 === SUN) {
-    const [from, to] = [...e.target.parentNode.querySelectorAll("input")].map(x => x.value);
-    if (!from !== !to) return; // wait until both times are filled (or both cleared)
-    if (from && from >= to) { toast("⚠️ La hora de salida debe ser después de la entrada"); return render(); }
-    v = from ? `${from}-${to}` : "";
-  }
-  save(week.map((x, k) => k === i ? v : x));
+  save(week.map((x, k) => k === i ? +e.target.value : x));
 });
 $("prev").onclick = () => { start = addDays(start, -7); show(); };
 $("next").onclick = () => { start = addDays(start, 7); show(); };
