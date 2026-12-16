@@ -29,7 +29,12 @@ module.exports = async (req, res) => {
       return res.json({ data: (await redis(["GET", "horario:" + week])) || "0".repeat(28) });
     }
     if (req.method === "POST") {
-      const { week, data } = req.body || {};
+      const { week, data, pin } = req.body || {};
+      if (!/^\d{4,8}$/.test(pin || "")) return res.status(400).json({ error: "El PIN debe tener de 4 a 8 números" });
+      // Sindy's PIN lives in Redis: the first PIN ever entered becomes it (NX = only if not set yet).
+      await redis(["SET", "horario:pin", pin, "NX"]);
+      if (pin !== (await redis(["GET", "horario:pin"]))) return res.status(401).json({ error: "PIN incorrecto" });
+      if (data === undefined) return res.json({ ok: true }); // PIN check only
       if (!WEEK.test(week || "") || !DATA.test(data || "")) return res.status(400).json({ error: "Datos inválidos" });
       await redis(["SET", "horario:" + week, data]);
       return res.json({ ok: true });

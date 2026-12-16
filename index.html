@@ -82,7 +82,7 @@ function monday(d) { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), 
 const addDays = (d, n) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + n); return x; };
 
 let start = monday(new Date());
-let editing = false; // no PIN on purpose: anyone with the link can edit, the button only avoids accidental changes
+let pin = null; // set once Sindy enters her PIN
 let week = blank();
 
 async function api(body) {
@@ -95,7 +95,7 @@ async function api(body) {
 async function load(d) { const prev = start; start = d; try { return (await api()).data; } finally { start = prev; } }
 async function save(data) {
   const old = week; week = data; render();
-  try { await api({ week: iso(start), data }); }
+  try { await api({ week: iso(start), data, pin }); }
   catch (e) { week = old; render(); toast("⚠️ No se guardó: " + e.message); }
 }
 async function show() {
@@ -119,7 +119,7 @@ function render() {
     for (let c = 0; c < 7; c++) {
       const v = +week[r * 7 + c];
       total += SHIFTS[v][1]; dayTotals[c] += SHIFTS[v][1];
-      h += `<td>` + (!editing
+      h += `<td>` + (!pin
         ? `<span class="chip s${v}">${SHIFTS[v][0]}</span>`
         : `<select class="s${v}" data-i="${r * 7 + c}" aria-label="${p} ${DAYS[c]}">${SHIFTS.map((s, k) => `<option value="${k}"${k === v ? " selected" : ""}>${s[0]}</option>`).join("")}</select>`) + `</td>`;
     }
@@ -130,8 +130,9 @@ function render() {
   $("grid").innerHTML = h;
 }
 
-function setEdit(on) {
-  editing = on;
+function setEdit(p) {
+  pin = p;
+  const on = !!p;
   $("banner").hidden = !on;
   $("edit").textContent = on ? "✅ Listo" : "✏️ Editar (Sindy)";
   document.querySelectorAll(".ed").forEach(b => b.hidden = !on);
@@ -144,7 +145,12 @@ $("grid").addEventListener("change", e => {
 });
 $("prev").onclick = () => { start = addDays(start, -7); show(); };
 $("next").onclick = () => { start = addDays(start, 7); show(); };
-$("edit").onclick = () => setEdit(!editing);
+$("edit").onclick = async () => {
+  if (pin) return setEdit(null);
+  const p = prompt("PIN de Sindy (la primera vez, inventa uno de 4 a 8 números):");
+  if (!p) return;
+  try { await api({ pin: p.trim() }); setEdit(p.trim()); } catch (e) { toast("⚠️ " + e.message); }
+};
 $("clear").onclick = () => { if (confirm("¿Borrar todos los turnos de esta semana?")) save(blank()); };
 $("copyPrev").onclick = async () => {
   let prev;
