@@ -64,6 +64,7 @@
     <button class="primary" id="edit">✏️ Editar (Sindy)</button>
     <button id="copyPrev" class="ed" hidden>📋 Copiar semana anterior</button>
     <button id="clear" class="ed" hidden>🧹 Limpiar semana</button>
+    <button id="resetPin" class="ed" hidden>🔑 Reiniciar PIN</button>
     <button class="wa" id="whatsapp">📲 Enviar por WhatsApp</button>
   </div>
 </main>
@@ -189,6 +190,11 @@ $("edit").onclick = async () => {
   const p = prompt("PIN de Sindy (la primera vez, inventa uno de 4 a 8 números):");
   if (!p) return;
   try { await api({ pin: p.trim() }); setEdit(p.trim()); } catch (e) { toast("⚠️ " + e.message); }
+};
+$("resetPin").onclick = async () => {
+  if (!confirm("¿Borrar el PIN? La próxima vez que alguien pulse Editar podrá crear uno nuevo.")) return;
+  try { await api({ pin, resetPin: true }); setEdit(null); toast("🔑 PIN borrado. Sindy: pulsa Editar y crea tu PIN nuevo"); }
+  catch (e) { toast("⚠️ " + e.message); }
 };
 $("clear").onclick = () => { if (confirm("¿Borrar todos los turnos de esta semana?")) save(blank()); };
 $("copyPrev").onclick = async () => {
